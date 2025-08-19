@@ -1,0 +1,381 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Injectable()
+export class AnalyticsService {
+  constructor(private prisma: PrismaService) {}
+
+  async getDashboardAnalytics(userId: string) {
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    // Get meeting statistics
+    const totalMeetings = await this.prisma.meeting.count({
+      where: { userId },
+    });
+
+    const recentMeetings = await this.prisma.meeting.count({
+      where: {
+        userId,
+        createdAt: { gte: thirtyDaysAgo },
+      },
+    });
+
+    const completedMeetings = await this.prisma.meeting.count({
+      where: {
+        userId,
+        status: 'COMPLETED',
+      },
+    });
+
+    // Get action item statistics
+    const totalActionItems = await this.prisma.actionItem.count({
+      where: { userId },
+    });
+
+    const completedActionItems = await this.prisma.actionItem.count({
+      where: {
+        userId,
+        status: 'COMPLETED',
+      },
+    });
+
+    const pendingActionItems = await this.prisma.actionItem.count({
+      where: {
+        userId,
+        status: 'PENDING',
+      },
+    });
+
+    // Calculate productivity metrics
+    const averageMeetingDuration = await this.calculateAverageMeetingDuration(userId);
+    const meetingEffectiveness = await this.calculateMeetingEffectiveness(userId);
+
+    return {
+      overview: {
+        totalMeetings,
+        recentMeetings,
+        completedMeetings,
+        completionRate: totalMeetings > 0 ? (completedMeetings / totalMeetings) * 100 : 0,
+      },
+      actionItems: {
+        total: totalActionItems,
+        completed: completedActionItems,
+        pending: pendingActionItems,
+        completionRate: totalActionItems > 0 ? (completedActionItems / totalActionItems) * 100 : 0,
+      },
+      productivity: {
+        averageMeetingDuration,
+        meetingEffectiveness,
+        averageActionItemsPerMeeting: totalMeetings > 0 ? totalActionItems / totalMeetings : 0,
+      },
+    };
+  }
+
+  async getMeetingAnalytics(userId: string, startDate?: string, endDate?: string) {
+    const whereClause: any = { userId };
+
+    if (startDate && endDate) {
+      whereClause.createdAt = {
+        gte: new Date(startDate),
+        lte: new Date(endDate),
+      };
+    }
+
+    const meetings = await this.prisma.meeting.findMany({
+      where: whereClause,
+      include: {
+        actionItems: true,
+        participants: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    // Calculate meeting analytics
+    const meetingAnalytics = meetings.map(meeting => ({
+      id: meeting.id,
+      title: meeting.title,
+      duration: meeting.startTime && meeting.endTime
+        ? new Date(meeting.endTime).getTime() - new Date(meeting.startTime).getTime()
+        : null,
+      actionItemsCount: meeting.actionItems.length,
+      participantsCount: meeting.participants.length,
+      status: meeting.status,
+      createdAt: meeting.createdAt,
+    }));
+
+    // Calculate summary statistics
+    const totalDuration = meetingAnalytics.reduce((sum, meeting) => {
+      return sum + (meeting.duration || 0);
+    }, 0);
+
+    const averageDuration = meetingAnalytics.length > 0 ? totalDuration / meetingAnalytics.length : 0;
+
+    return {
+      meetings: meetingAnalytics,
+      summary: {
+        totalMeetings: meetings.length,
+        averageDuration,
+        totalDuration,
+        averageActionItems: meetingAnalytics.reduce((sum, m) => sum + m.actionItemsCount, 0) / meetings.length || 0,
+        averageParticipants: meetingAnalytics.reduce((sum, m) => sum + m.participantsCount, 0) / meetings.length || 0,
+      },
+    };
+  }
+
+  async getTeamAnalytics(userId: string, startDate?: string, endDate?: string) {
+    // This would typically include team members and their analytics
+    // For now, we'll return user-specific analytics
+    const whereClause: any = { userId };
+
+    if (startDate && endDate) {
+      whereClause.createdAt = {
+        gte: new Date(startDate),
+        lte: new Date(endDate),
+      };
+    }
+
+    const meetings = await this.prisma.meeting.findMany({
+      where: whereClause,
+      include: {
+        participants: true,
+        actionItems: true,
+      },
+    });
+
+    // Analyze participant engagement
+    const participantStats = new Map();
+    
+    meetings.forEach(meeting => {
+      meeting.participants.forEach(participant => {
+        if (!participantStats.has(participant.email)) {
+          participantStats.set(participant.email, {
+            email: participant.email,
+            name: participant.name,
+            meetingsAttended: 0,
+            totalDuration: 0,
+          });
+        }
+        
+        const stats = participantStats.get(participant.email);
+        stats.meetingsAttended += 1;
+        
+        if (meeting.startTime && meeting.endTime) {
+          const duration = new Date(meeting.endTime).getTime() - new Date(meeting.startTime).getTime();
+          stats.totalDuration += duration;
+        }
+      });
+    });
+
+    return {
+      teamMembers: Array.from(participantStats.values()),
+      teamSummary: {
+        totalParticipants: participantStats.size,
+        averageMeetingsPerParticipant: participantStats.size > 0 
+          ? meetings.length / participantStats.size 
+          : 0,
+        mostActiveParticipant: Array.from(participantStats.values())
+          .sort((a, b) => b.meetingsAttended - a.meetingsAttended)[0] || null,
+      },
+    };
+  }
+
+  async getProductivityAnalytics(userId: string, startDate?: string, endDate?: string) {
+    const whereClause: any = { userId };
+
+    if (startDate && endDate) {
+      whereClause.createdAt = {
+        gte: new Date(startDate),
+        lte: new Date(endDate),
+      };
+    }
+
+    const actionItems = await this.prisma.actionItem.findMany({
+      where: whereClause,
+      include: {
+        meeting: true,
+      },
+    });
+
+    // Calculate productivity metrics
+    const completedItems = actionItems.filter(item => item.status === 'COMPLETED');
+    const pendingItems = actionItems.filter(item => item.status === 'PENDING');
+    const overdueItems = actionItems.filter(item => 
+      item.dueDate && new Date(item.dueDate) < new Date() && item.status !== 'COMPLETED'
+    );
+
+    const averageCompletionTime = await this.calculateAverageCompletionTime(actionItems);
+
+    return {
+      actionItems: {
+        total: actionItems.length,
+        completed: completedItems.length,
+        pending: pendingItems.length,
+        overdue: overdueItems.length,
+        completionRate: actionItems.length > 0 ? (completedItems.length / actionItems.length) * 100 : 0,
+      },
+      productivity: {
+        averageCompletionTime,
+        averageActionItemsPerMeeting: actionItems.length > 0 ? actionItems.length / new Set(actionItems.map(item => item.meetingId)).size : 0,
+        overdueRate: actionItems.length > 0 ? (overdueItems.length / actionItems.length) * 100 : 0,
+      },
+    };
+  }
+
+  async getTrendAnalytics(userId: string, period: string = '30d') {
+    const now = new Date();
+    let startDate: Date;
+
+    switch (period) {
+      case '7d':
+        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        break;
+      case '30d':
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        break;
+      case '90d':
+        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+        break;
+      default:
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    }
+
+    const meetings = await this.prisma.meeting.findMany({
+      where: {
+        userId,
+        createdAt: { gte: startDate },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Group meetings by date
+    const meetingsByDate = new Map();
+    meetings.forEach(meeting => {
+      const date = meeting.createdAt.toISOString().split('T')[0];
+      if (!meetingsByDate.has(date)) {
+        meetingsByDate.set(date, 0);
+      }
+      meetingsByDate.set(date, meetingsByDate.get(date) + 1);
+    });
+
+    // Generate trend data
+    const trendData = [];
+    const currentDate = new Date(startDate);
+    
+    while (currentDate <= now) {
+      const dateStr = currentDate.toISOString().split('T')[0];
+      trendData.push({
+        date: dateStr,
+        meetings: meetingsByDate.get(dateStr) || 0,
+      });
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+
+    return {
+      period,
+      trendData,
+      summary: {
+        totalMeetings: meetings.length,
+        averageMeetingsPerDay: meetings.length / trendData.length,
+        trendDirection: this.calculateTrendDirection(trendData),
+      },
+    };
+  }
+
+  private async calculateAverageMeetingDuration(userId: string): Promise<number> {
+    const meetings = await this.prisma.meeting.findMany({
+      where: {
+        userId,
+        startTime: { not: null },
+        endTime: { not: null },
+      },
+      select: {
+        startTime: true,
+        endTime: true,
+      },
+    });
+
+    if (meetings.length === 0) return 0;
+
+    const totalDuration = meetings.reduce((sum, meeting) => {
+      const duration = new Date(meeting.endTime!).getTime() - new Date(meeting.startTime!).getTime();
+      return sum + duration;
+    }, 0);
+
+    return totalDuration / meetings.length;
+  }
+
+  private async calculateMeetingEffectiveness(userId: string): Promise<number> {
+    const meetings = await this.prisma.meeting.findMany({
+      where: { userId },
+      include: {
+        actionItems: true,
+      },
+    });
+
+    if (meetings.length === 0) return 0;
+
+    const effectivenessScores = meetings.map(meeting => {
+      let score = 0;
+      
+      // Base score for having a transcript
+      if (meeting.transcript) score += 20;
+      
+      // Score for having a summary
+      if (meeting.summary) score += 20;
+      
+      // Score for action items
+      if (meeting.actionItems.length > 0) {
+        score += Math.min(meeting.actionItems.length * 10, 30);
+      }
+      
+      // Score for meeting duration (optimal 30-60 minutes)
+      if (meeting.startTime && meeting.endTime) {
+        const duration = new Date(meeting.endTime).getTime() - new Date(meeting.startTime).getTime();
+        const durationMinutes = duration / (1000 * 60);
+        
+        if (durationMinutes >= 30 && durationMinutes <= 60) {
+          score += 20;
+        } else if (durationMinutes > 60) {
+          score += 10;
+        } else {
+          score += 5;
+        }
+      }
+      
+      return score;
+    });
+
+    const averageScore = effectivenessScores.reduce((sum, score) => sum + score, 0) / meetings.length;
+    return Math.min(averageScore, 100);
+  }
+
+  private async calculateAverageCompletionTime(actionItems: any[]): Promise<number> {
+    const completedItems = actionItems.filter(item => 
+      item.status === 'COMPLETED' && item.createdAt && item.updatedAt
+    );
+
+    if (completedItems.length === 0) return 0;
+
+    const totalCompletionTime = completedItems.reduce((sum, item) => {
+      const completionTime = new Date(item.updatedAt).getTime() - new Date(item.createdAt).getTime();
+      return sum + completionTime;
+    }, 0);
+
+    return totalCompletionTime / completedItems.length;
+  }
+
+  private calculateTrendDirection(trendData: any[]): 'increasing' | 'decreasing' | 'stable' {
+    if (trendData.length < 2) return 'stable';
+
+    const recentData = trendData.slice(-7); // Last 7 days
+    const earlierData = trendData.slice(-14, -7); // 7 days before that
+
+    const recentAverage = recentData.reduce((sum, item) => sum + item.meetings, 0) / recentData.length;
+    const earlierAverage = earlierData.reduce((sum, item) => sum + item.meetings, 0) / earlierData.length;
+
+    if (recentAverage > earlierAverage * 1.1) return 'increasing';
+    if (recentAverage < earlierAverage * 0.9) return 'decreasing';
+    return 'stable';
+  }
+}

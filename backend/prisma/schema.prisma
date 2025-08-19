@@ -1,0 +1,232 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String?
+  lastName  String?
+  role      UserRole @default(USER)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  meetings       Meeting[]
+  files          File[]
+  actionItems    ActionItem[]
+  integrations   UserIntegration[]
+  analytics      UserAnalytics[]
+
+  @@map("users")
+}
+
+model Meeting {
+  id          String        @id @default(cuid())
+  title       String
+  description String?
+  startTime   DateTime
+  endTime     DateTime?
+  status      MeetingStatus @default(SCHEDULED)
+  transcript  String?
+  summary     String?
+  audioUrl    String?
+  videoUrl    String?
+  insights    Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Relations
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
+  files       File[]
+  actionItems ActionItem[]
+  participants MeetingParticipant[]
+
+  @@map("meetings")
+}
+
+model MeetingParticipant {
+  id        String   @id @default(cuid())
+  email     String
+  name      String?
+  role      String?
+  joinedAt  DateTime?
+  leftAt    DateTime?
+  createdAt DateTime @default(now())
+
+  // Relations
+  meetingId String
+  meeting   Meeting @relation(fields: [meetingId], references: [id])
+
+  @@map("meeting_participants")
+}
+
+model File {
+  id        String   @id @default(cuid())
+  name      String
+  type      FileType
+  size      Int
+  url       String
+  mimeType  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  meetingId String?
+  meeting   Meeting? @relation(fields: [meetingId], references: [id])
+
+  @@map("files")
+}
+
+model ActionItem {
+  id          String   @id @default(cuid())
+  description String
+  assignee    String?
+  dueDate     DateTime?
+  status      ActionStatus @default(PENDING)
+  priority    Priority     @default(MEDIUM)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Relations
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id])
+
+  @@map("action_items")
+}
+
+// New models for Version 1.1
+
+model Platform {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  displayName String
+  description String?
+  iconUrl     String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  integrations UserIntegration[]
+
+  @@map("platforms")
+}
+
+model UserIntegration {
+  id           String   @id @default(cuid())
+  userId       String
+  platformId   String
+  status       IntegrationStatus @default(CONNECTED)
+  accessToken  String?
+  refreshToken String?
+  config       Json?
+  connectedAt  DateTime @default(now())
+  lastSyncAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id])
+  platform Platform @relation(fields: [platformId], references: [id])
+
+  @@unique([userId, platformId])
+  @@map("user_integrations")
+}
+
+model UserAnalytics {
+  id        String   @id @default(cuid())
+  userId    String
+  type      AnalyticsType
+  data      Json
+  period    String   // e.g., "7d", "30d", "90d"
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("user_analytics")
+}
+
+model RealTimeSession {
+  id        String   @id @default(cuid())
+  meetingId String
+  sessionId String   @unique
+  status    SessionStatus @default(ACTIVE)
+  startedAt DateTime @default(now())
+  endedAt   DateTime?
+  config    Json?
+
+  @@map("real_time_sessions")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  ENTERPRISE_ADMIN
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum FileType {
+  AUDIO
+  VIDEO
+  DOCUMENT
+  IMAGE
+}
+
+enum ActionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum IntegrationStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+  PENDING
+}
+
+enum AnalyticsType {
+  DASHBOARD
+  MEETINGS
+  TEAM
+  PRODUCTIVITY
+  TRENDS
+}
+
+enum SessionStatus {
+  ACTIVE
+  INACTIVE
+  ENDED
+  ERROR
+}
