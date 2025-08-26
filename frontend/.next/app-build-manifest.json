@@ -26,7 +26,17 @@
       "static/chunks/253-28be5d9e416eff17.js",
       "static/chunks/337-09d7b9275b9d611b.js",
       "static/chunks/280-1e5bb517cd08a8c1.js",
-      "static/chunks/app/meeting/[id]/page-66bc187afcabf5c8.js"
+      "static/chunks/app/meeting/[id]/page-22264df976c8ce5e.js"
+    ],
+    "/upload/page": [
+      "static/chunks/webpack-bffc7d59168c6c2d.js",
+      "static/chunks/fd9d1056-cf61851bec4d0046.js",
+      "static/chunks/938-f462954e4d031de2.js",
+      "static/chunks/main-app-d46367f0eec09bc9.js",
+      "static/chunks/696-a7d1c0bb68cd91a0.js",
+      "static/chunks/253-28be5d9e416eff17.js",
+      "static/chunks/280-1e5bb517cd08a8c1.js",
+      "static/chunks/app/upload/page-9d83fe699d6a3f78.js"
     ],
     "/analytics/page": [
       "static/chunks/webpack-bffc7d59168c6c2d.js",
@@ -46,16 +56,6 @@
       "static/chunks/253-28be5d9e416eff17.js",
       "static/chunks/280-1e5bb517cd08a8c1.js",
       "static/chunks/app/page-1d7f00e7b0a34ca0.js"
-    ],
-    "/upload/page": [
-      "static/chunks/webpack-bffc7d59168c6c2d.js",
-      "static/chunks/fd9d1056-cf61851bec4d0046.js",
-      "static/chunks/938-f462954e4d031de2.js",
-      "static/chunks/main-app-d46367f0eec09bc9.js",
-      "static/chunks/696-a7d1c0bb68cd91a0.js",
-      "static/chunks/253-28be5d9e416eff17.js",
-      "static/chunks/280-1e5bb517cd08a8c1.js",
-      "static/chunks/app/upload/page-9d83fe699d6a3f78.js"
     ],
     "/integrations/page": [
       "static/chunks/webpack-bffc7d59168c6c2d.js",

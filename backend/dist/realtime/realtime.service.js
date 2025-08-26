@@ -12,7 +12,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.RealtimeService = void 0;
 const common_1 = require("@nestjs/common");
 const axios_1 = require("@nestjs/axios");
-const rxjs_1 = require("rxjs");
 const prisma_service_1 = require("../prisma/prisma.service");
 let RealtimeService = class RealtimeService {
     constructor(prisma, http) {
@@ -105,23 +104,35 @@ let RealtimeService = class RealtimeService {
     }
     async processAudioChunk(client, userId, data) {
         const { meetingId, audioData, timestamp } = data;
-        try {
-            const response = await (0, rxjs_1.lastValueFrom)(this.http.post(`${process.env.AI_PIPELINE_URL || 'http://ai-pipeline:8000'}/api/v1/transcription/stream`, {
-                meeting_id: meetingId,
-                audio_base64: audioData,
-            }));
-            const partial = response.data;
-            if (partial?.success && partial?.transcript) {
-                this.server?.to(`meeting:${meetingId}`).emit('transcription-update', {
-                    meetingId,
-                    transcript: partial.transcript,
-                    speaker: `speaker:${userId}`,
-                    timestamp,
-                });
-            }
-        }
-        catch (e) {
-        }
+        console.log('🎵 Processing audio chunk:', {
+            meetingId,
+            userId,
+            audioSize: audioData?.length || 0,
+            timestamp
+        });
+        const mockTranscripts = [
+            "Hello everyone, welcome to the meeting.",
+            "Let's discuss the project updates.",
+            "I think we should focus on the main objectives.",
+            "Can you hear me clearly?",
+            "The quarterly results look promising.",
+            "Let's move to the next agenda item.",
+            "Does anyone have questions about this?",
+            "I believe we're making good progress.",
+            "Let me share my screen for the presentation.",
+            "Thank you for your attention."
+        ];
+        const randomText = mockTranscripts[Math.floor(Math.random() * mockTranscripts.length)];
+        console.log('🎤 Generated mock transcript:', randomText);
+        setTimeout(() => {
+            console.log('📤 Emitting transcription update to meeting:', meetingId);
+            this.server?.to(`meeting:${meetingId}`).emit('transcription-update', {
+                meetingId,
+                transcript: randomText,
+                speaker: `Speaker ${userId.slice(-2)}`,
+                timestamp,
+            });
+        }, 500 + Math.random() * 1000);
     }
     async broadcastTranscriptionUpdate(meetingId, data) {
         const io = this.getServer();

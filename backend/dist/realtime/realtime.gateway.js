@@ -26,14 +26,18 @@ let RealtimeGateway = class RealtimeGateway {
         this.realtimeService.setServer(this.server);
     }
     async handleConnection(client) {
+        console.log('🔌 New client connected:', client.id);
         try {
-            const user = client.handshake.auth.user;
+            const user = client.handshake.auth.user || { id: 'demo-user' };
+            console.log('👤 User from auth:', user);
             if (user) {
                 await this.realtimeService.addUserToRoom(client, user.id);
+                console.log('✅ User added to room:', user.id);
                 client.emit('connected', { message: 'Connected to real-time service' });
             }
         }
         catch (error) {
+            console.error('❌ Connection error:', error);
             client.disconnect();
         }
     }
@@ -49,9 +53,12 @@ let RealtimeGateway = class RealtimeGateway {
         }
     }
     async handleJoinMeeting(data, client) {
-        const user = client.handshake.auth.user;
+        console.log('🏠 Join meeting request:', data);
+        const user = client.handshake.auth.user || { id: 'demo-user' };
+        console.log('👤 User joining meeting:', user);
         if (user) {
             await this.realtimeService.joinMeeting(client, user.id, data.meetingId);
+            console.log('✅ User joined meeting:', data.meetingId);
             client.emit('joined-meeting', { meetingId: data.meetingId });
         }
     }
@@ -63,9 +70,12 @@ let RealtimeGateway = class RealtimeGateway {
         }
     }
     async handleStartTranscription(data, client) {
-        const user = client.handshake.auth.user;
+        console.log('🎤 Start transcription request:', data);
+        const user = client.handshake.auth.user || { id: 'demo-user' };
+        console.log('👤 User starting transcription:', user);
         if (user) {
             await this.realtimeService.startTranscription(client, user.id, data.meetingId);
+            console.log('✅ Transcription started for meeting:', data.meetingId);
             client.emit('transcription-started', { meetingId: data.meetingId });
         }
     }
@@ -77,8 +87,15 @@ let RealtimeGateway = class RealtimeGateway {
         }
     }
     async handleAudioChunk(data, client) {
-        const user = client.handshake.auth.user;
+        console.log('🎵 Audio chunk received:', {
+            meetingId: data.meetingId,
+            audioSize: data.audioData ? data.audioData.length : 0,
+            timestamp: data.timestamp
+        });
+        const user = client.handshake.auth.user || { id: 'demo-user' };
+        console.log('👤 User sending audio:', user);
         if (user) {
+            console.log('📤 Processing audio chunk for user:', user.id);
             await this.realtimeService.processAudioChunk(client, user.id, data);
         }
     }

@@ -122,11 +122,48 @@ export class RealtimeService {
     audioData: string;
     timestamp: number;
   }) {
-    // Forward chunk to AI pipeline for partial transcription
+    // Mock transcription for testing - replace with actual AI pipeline call later
     const { meetingId, audioData, timestamp } = data;
+    console.log('🎵 Processing audio chunk:', { 
+      meetingId, 
+      userId, 
+      audioSize: audioData?.length || 0,
+      timestamp 
+    });
+    
+    // For now, generate mock transcription text
+    const mockTranscripts = [
+      "Hello everyone, welcome to the meeting.",
+      "Let's discuss the project updates.",
+      "I think we should focus on the main objectives.",
+      "Can you hear me clearly?",
+      "The quarterly results look promising.",
+      "Let's move to the next agenda item.",
+      "Does anyone have questions about this?",
+      "I believe we're making good progress.",
+      "Let me share my screen for the presentation.",
+      "Thank you for your attention."
+    ];
+    
+    const randomText = mockTranscripts[Math.floor(Math.random() * mockTranscripts.length)];
+    console.log('🎤 Generated mock transcript:', randomText);
+    
+    // Simulate processing delay
+    setTimeout(() => {
+      console.log('📤 Emitting transcription update to meeting:', meetingId);
+      this.server?.to(`meeting:${meetingId}`).emit('transcription-update', {
+        meetingId,
+        transcript: randomText,
+        speaker: `Speaker ${userId.slice(-2)}`,
+        timestamp,
+      });
+    }, 500 + Math.random() * 1000); // Random delay between 500-1500ms
+    
+    // TODO: Replace with actual AI pipeline call when ready
+    /*
     try {
       const response = await lastValueFrom(
-        this.http.post(`${process.env.AI_PIPELINE_URL || 'http://ai-pipeline:8000'}/api/v1/transcription/stream`, {
+        this.http.post(`${process.env.AI_PIPELINE_URL || 'http://localhost:8000'}/api/v1/transcription/stream`, {
           meeting_id: meetingId,
           audio_base64: audioData,
         })
@@ -142,7 +179,9 @@ export class RealtimeService {
       }
     } catch (e) {
       // Swallow errors to avoid disrupting the stream; optionally log
+      console.error('AI Pipeline error:', e.message);
     }
+    */
   }
 
   async broadcastTranscriptionUpdate(meetingId: string, data: {
